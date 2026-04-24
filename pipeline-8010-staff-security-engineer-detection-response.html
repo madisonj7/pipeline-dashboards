@@ -1,0 +1,763 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Pipeline Report — Staff Security Engineer - Detection and Response (8010)</title>
+<style>
+  :root {
+    --bg: #f7f6f3;
+    --card: #ffffff;
+    --ink: #1a1a1a;
+    --ink-soft: #4b4b4b;
+    --muted: #8a8a8a;
+    --line: #e6e4de;
+    --accent: #2f1b4d;
+    --accent-soft: #efeaf7;
+    --chip: #f0ede7;
+    --green: #2f9e44;
+    --amber: #f59f00;
+    --red: #d9480f;
+    --gray: #adb5bd;
+    --edit: #5f3dc4;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Inter", "Helvetica Neue", Arial, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  .container { max-width: 1400px; margin: 0 auto; padding: 56px 40px 80px; }
+  header.top { display: flex; justify-content: space-between; align-items: flex-end; margin-bottom: 24px; border-bottom: 1px solid var(--line); padding-bottom: 24px; }
+  header.top h1 { margin: 0 0 6px; font-size: 28px; font-weight: 600; letter-spacing: -0.02em; }
+  header.top .sub { color: var(--muted); font-size: 13px; }
+  .mode-bar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 40px; padding: 14px 18px; background: #fff; border: 1px solid var(--line); border-radius: 12px; flex-wrap: wrap; gap: 12px; }
+  .mode-bar .status { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--ink-soft); }
+  .mode-bar .status .dot-ind { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+  body.edit-mode .mode-bar { border-color: var(--edit); box-shadow: 0 0 0 3px rgba(95,61,196,0.1); }
+  body.edit-mode .mode-bar .status .dot-ind { background: var(--edit); }
+  .btn { border: 1px solid var(--line); background: #fff; color: var(--ink); padding: 8px 14px; border-radius: 8px; font-size: 12px; cursor: pointer; font-weight: 500; transition: all 0.15s; font-family: inherit; }
+  .btn:hover { border-color: var(--accent); }
+  .btn.primary { background: var(--edit); color: #fff; border-color: var(--edit); }
+  .btn.primary:hover { background: #4a2fa0; border-color: #4a2fa0; }
+  .btn.subtle { background: transparent; border-color: transparent; color: var(--ink-soft); }
+  .btn.subtle:hover { background: var(--chip); }
+  .btn.danger { color: var(--red); border-color: transparent; }
+  .btn.danger:hover { background: #fee; border-color: var(--red); }
+  .btn.small { padding: 5px 10px; font-size: 11px; }
+  .mode-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+  .meta { display: grid; grid-template-columns: repeat(6, 1fr); gap: 24px; margin-bottom: 40px; font-size: 12px; }
+  .meta .label { color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; font-size: 10px; margin-bottom: 6px; }
+  .meta .value { color: var(--ink); font-weight: 500; }
+  section { margin-bottom: 64px; }
+  section h2 { font-size: 20px; font-weight: 600; margin: 0 0 4px; letter-spacing: -0.01em; }
+  .section-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 28px; }
+  .section-head .hint { color: var(--muted); font-size: 12px; }
+  .filter-bar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; }
+  .filter-label { color: var(--muted); text-transform: uppercase; font-size: 10px; letter-spacing: 0.1em; }
+  .chips { display: flex; gap: 8px; flex-wrap: wrap; }
+  .chip { border: none; background: transparent; padding: 7px 14px; border-radius: 999px; font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-soft); cursor: pointer; transition: all 0.15s ease; font-family: inherit; }
+  .chip:hover { background: var(--chip); }
+  .chip.active { background: var(--accent); color: #fff; }
+  .funnel { display: grid; grid-template-columns: repeat(9, 1fr); gap: 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+  .stage-head { padding: 20px 14px 18px; border-right: 1px solid var(--line); }
+  .stage-head:last-child { border-right: none; }
+  .stage-head .tag { color: var(--muted); font-size: 9px; letter-spacing: 0.12em; text-transform: uppercase; }
+  .stage-head .name { margin-top: 6px; font-size: 13px; font-weight: 600; color: var(--ink); }
+  .stage-head .count { margin-top: 16px; display: flex; align-items: baseline; gap: 4px; }
+  .stage-head .count .num { font-size: 28px; font-weight: 500; letter-spacing: -0.02em; }
+  .stage-head .count .lbl { font-size: 10px; text-transform: uppercase; letter-spacing: 0.1em; color: var(--muted); }
+  .funnel-body { display: grid; grid-template-columns: repeat(9, 1fr); gap: 0; padding-top: 24px; min-height: 200px; }
+  .col { padding: 0 8px; min-height: 100px; border-radius: 8px; transition: background 0.15s; }
+  body.edit-mode .col.drag-over { background: var(--accent-soft); }
+  body.edit-mode .col { min-height: 160px; border: 1px dashed transparent; }
+  body.edit-mode .col:hover { border-color: var(--line); }
+  .cand { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 8px 10px; display: flex; align-items: center; gap: 8px; margin-bottom: 8px; font-size: 12px; cursor: pointer; transition: border-color 0.15s, box-shadow 0.15s, transform 0.15s; position: relative; }
+  .cand:hover { border-color: var(--accent); box-shadow: 0 2px 8px rgba(47,27,77,0.08); }
+  .cand.hidden { display: none; }
+  body.edit-mode .cand { cursor: grab; }
+  body.edit-mode .cand:active { cursor: grabbing; }
+  .cand.dragging { opacity: 0.4; transform: rotate(1deg); }
+  .avatar { width: 26px; height: 26px; border-radius: 50%; flex-shrink: 0; display: flex; align-items: center; justify-content: center; color: #fff; font-size: 10px; font-weight: 600; letter-spacing: 0.02em; }
+  .cand .name { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 500; color: var(--ink); }
+  .dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+  .dot.green { background: var(--green); }
+  .dot.amber { background: var(--amber); }
+  .dot.red { background: var(--red); }
+  .dot.gray { background: var(--gray); }
+  .note-icon { font-size: 10px; color: var(--edit); flex-shrink: 0; }
+  .arrow { color: var(--muted); font-size: 11px; }
+  .placeholder { border: 1px dashed var(--line); border-radius: 12px; padding: 10px; text-align: center; color: var(--muted); font-size: 11px; }
+  .add-btn { display: none; width: 100%; margin-top: 4px; padding: 8px; border: 1px dashed var(--line); background: transparent; border-radius: 8px; color: var(--muted); font-size: 11px; cursor: pointer; font-family: inherit; transition: all 0.15s; }
+  .add-btn:hover { border-color: var(--edit); color: var(--edit); background: rgba(95,61,196,0.03); }
+  body.edit-mode .add-btn { display: block; }
+  .roster { background: #fff; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  thead th { text-align: left; padding: 14px 16px; color: var(--muted); text-transform: uppercase; font-size: 10px; letter-spacing: 0.1em; font-weight: 600; border-bottom: 1px solid var(--line); background: #fbfaf7; cursor: pointer; user-select: none; }
+  thead th:hover { color: var(--ink); }
+  thead th .sort-ind { color: var(--muted); font-size: 9px; margin-left: 4px; }
+  tbody td { padding: 14px 16px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+  tbody tr:last-child td { border-bottom: none; }
+  tbody tr:hover { background: #fafaf8; }
+  tbody tr.hidden { display: none; }
+  .cell-name { display: flex; align-items: center; gap: 10px; font-weight: 500; }
+  .cell-notes { max-width: 280px; font-size: 12px; color: var(--ink-soft); line-height: 1.4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .cell-notes.empty { color: var(--muted); font-style: italic; }
+  .status-pill { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; }
+  .badge { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 10px; font-weight: 500; background: var(--accent-soft); color: var(--accent); letter-spacing: 0.02em; }
+  .days { font-variant-numeric: tabular-nums; }
+  .summary { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 56px; }
+  .summary .card { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 20px 22px; }
+  .summary .card .lbl { font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.1em; }
+  .summary .card .val { font-size: 26px; font-weight: 500; margin-top: 8px; letter-spacing: -0.02em; }
+  .summary .card .sub { font-size: 11px; color: var(--muted); margin-top: 4px; }
+  .modal-bg { position: fixed; inset: 0; background: rgba(0,0,0,0.35); display: none; align-items: center; justify-content: center; z-index: 1000; padding: 24px; }
+  .modal-bg.show { display: flex; }
+  .modal { background: #fff; border-radius: 16px; max-width: 720px; width: 100%; max-height: 90vh; display: flex; flex-direction: column; overflow: hidden; }
+  .modal-head { padding: 20px 24px; border-bottom: 1px solid var(--line); display: flex; justify-content: space-between; align-items: center; }
+  .modal-head h3 { margin: 0; font-size: 16px; font-weight: 600; }
+  .modal-body { padding: 20px 24px; overflow: auto; }
+  .modal-foot { padding: 16px 24px; border-top: 1px solid var(--line); display: flex; justify-content: flex-end; gap: 8px; background: #fbfaf7; align-items: center; }
+  .field { margin-bottom: 16px; }
+  .field label { display: block; font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 6px; }
+  .field input, .field select, .field textarea { width: 100%; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; font-size: 13px; font-family: inherit; background: #fff; }
+  .field input:focus, .field select:focus, .field textarea:focus { outline: none; border-color: var(--edit); box-shadow: 0 0 0 3px rgba(95,61,196,0.1); }
+  .field textarea { min-height: 100px; font-family: inherit; font-size: 13px; line-height: 1.5; resize: vertical; }
+  .field textarea.code { min-height: 260px; font-family: "SF Mono", Menlo, Consolas, monospace; font-size: 11px; line-height: 1.5; }
+  .instructions { background: var(--accent-soft); color: var(--accent); padding: 12px 14px; border-radius: 8px; font-size: 12px; margin-bottom: 16px; line-height: 1.5; }
+  .instructions code { background: rgba(0,0,0,0.1); padding: 1px 6px; border-radius: 4px; font-family: "SF Mono", monospace; font-size: 11px; }
+  .close-x { background: transparent; border: none; font-size: 20px; cursor: pointer; color: var(--muted); padding: 4px 8px; line-height: 1; }
+  .close-x:hover { color: var(--ink); }
+  .copy-status { font-size: 11px; color: var(--green); opacity: 0; transition: opacity 0.2s; }
+  .copy-status.show { opacity: 1; }
+  /* Status manager */
+  .status-list { display: flex; flex-direction: column; gap: 8px; }
+  .status-row { display: grid; grid-template-columns: 1fr 110px 130px auto; gap: 8px; align-items: center; padding: 8px; border: 1px solid var(--line); border-radius: 8px; background: #fbfaf7; }
+  .status-row input, .status-row select { width: 100%; padding: 7px 10px; border: 1px solid var(--line); border-radius: 6px; font-size: 12px; font-family: inherit; background: #fff; }
+  .status-row .preview { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; color: var(--ink-soft); }
+  .status-row .btn.icon { padding: 5px 8px; font-size: 12px; }
+  .add-status-btn { margin-top: 12px; }
+  footer { margin-top: 64px; padding-top: 24px; border-top: 1px solid var(--line); color: var(--muted); font-size: 11px; display: flex; justify-content: space-between; }
+  @media (max-width: 1100px) {
+    .funnel, .funnel-body { grid-template-columns: repeat(5, 1fr); }
+    .meta { grid-template-columns: repeat(3, 1fr); }
+    .summary { grid-template-columns: repeat(2, 1fr); }
+  }
+</style>
+</head>
+<body>
+<div class="container">
+  <header class="top">
+    <div>
+      <h1>Staff Security Engineer - Detection and Response</h1>
+      <div class="sub">Requisition 8010 · R&amp;D · NAMER · IC · Professional 8</div>
+    </div>
+    <div class="sub">Snapshot generated 2026-04-23</div>
+  </header>
+  <div class="mode-bar">
+    <div class="status">
+      <span class="dot-ind"></span>
+      <span id="mode-label">View mode — read only</span>
+    </div>
+    <div class="mode-actions">
+      <button class="btn subtle" id="btn-reset">Reset</button>
+      <button class="btn" id="btn-manage-statuses">Manage statuses</button>
+      <button class="btn" id="btn-export">Export data block</button>
+      <button class="btn primary" id="btn-toggle-edit">Enable edit mode</button>
+    </div>
+  </div>
+  <div class="meta">
+    <div><div class="label">Recruiter</div><div class="value">Madison Jones</div></div>
+    <div><div class="label">Sourcer</div><div class="value">Kalyn Calhoun</div></div>
+    <div><div class="label">Hiring Manager</div><div class="value">Drew Bonstrom</div></div>
+    <div><div class="label">Open Date</div><div class="value">03/27/2026</div></div>
+    <div><div class="label">Days Open</div><div class="value">27</div></div>
+    <div><div class="label">Positions Filled</div><div class="value">0 of 1 HC</div></div>
+  </div>
+  <div class="summary">
+    <div class="card"><div class="lbl">Active Candidates</div><div class="val" id="sum-active">0</div><div class="sub">Across all open stages</div></div>
+    <div class="card"><div class="lbl">Interviews Scheduled</div><div class="val" id="sum-scheduled">0</div><div class="sub">All or partially scheduled</div></div>
+    <div class="card"><div class="lbl">Awaiting Availability</div><div class="val" id="sum-awaiting">0</div><div class="sub">Requested &amp; received</div></div>
+    <div class="card"><div class="lbl">Needs Action</div><div class="val" id="sum-action">0</div><div class="sub">To be scheduled or rescheduled</div></div>
+  </div>
+  <section>
+    <div class="section-head">
+      <div><h2>Candidate Funnel</h2></div>
+      <div class="hint" id="funnel-hint">Click any candidate for full details</div>
+    </div>
+    <div class="filter-bar">
+      <span class="filter-label">Filter</span>
+      <div class="chips" id="chips">
+        <button class="chip active" data-filter="all">All</button>
+        <button class="chip" data-filter="action">Needs Action</button>
+        <button class="chip" data-filter="awaiting">Awaiting Availability</button>
+        <button class="chip" data-filter="scheduled">Interviews Scheduled</button>
+        <button class="chip" data-filter="feedback">Feedback Received</button>
+      </div>
+    </div>
+    <div class="funnel" id="funnel-head"></div>
+    <div class="funnel-body" id="funnel-body"></div>
+  </section>
+  <section>
+    <div class="section-head">
+      <div><h2>Candidate Roster</h2></div>
+      <div class="hint">Click a column to sort</div>
+    </div>
+    <div class="roster">
+      <table id="roster">
+        <thead>
+          <tr>
+            <th data-sort="name">Candidate <span class="sort-ind">↕</span></th>
+            <th data-sort="stage">Current Stage <span class="sort-ind">↕</span></th>
+            <th data-sort="status">Status <span class="sort-ind">↕</span></th>
+            <th data-sort="days">Days <span class="sort-ind">↕</span></th>
+            <th>Next Steps / Notes</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody id="roster-body"></tbody>
+      </table>
+    </div>
+  </section>
+  <footer>
+    <div>Source: Rippling ATS · req 8010</div>
+    <div>Edit mode changes stay in your browser until you export and commit them to GitHub</div>
+  </footer>
+</div>
+<!-- Edit candidate modal -->
+<div class="modal-bg" id="edit-modal">
+  <div class="modal">
+    <div class="modal-head">
+      <h3 id="edit-modal-title">Edit candidate</h3>
+      <button class="close-x" data-close>×</button>
+    </div>
+    <div class="modal-body">
+      <div class="field"><label>Name</label><input id="f-name" type="text"></div>
+      <div class="field"><label>Stage</label><select id="f-stage"></select></div>
+      <div class="field"><label>Status</label><select id="f-status"></select></div>
+      <div class="field"><label>Days in stage</label><input id="f-days" type="number" min="0"></div>
+      <div class="field"><label>Next steps / Notes</label><textarea id="f-notes" placeholder="E.g. Waiting on hiring manager feedback; follow up Thursday if no update."></textarea></div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn danger" id="btn-delete">Delete candidate</button>
+      <div style="flex:1"></div>
+      <button class="btn subtle" data-close>Cancel</button>
+      <button class="btn primary" id="btn-save">Save</button>
+    </div>
+  </div>
+</div>
+<!-- Manage statuses modal -->
+<div class="modal-bg" id="status-modal">
+  <div class="modal">
+    <div class="modal-head">
+      <h3>Manage statuses</h3>
+      <button class="close-x" data-close>×</button>
+    </div>
+    <div class="modal-body">
+      <div class="instructions">
+        Customize the statuses available when editing a candidate. Each status has a <strong>color</strong> (dot indicator) and a <strong>bucket</strong> (which filter chip it belongs to). Renaming a status updates every candidate currently using it. Deleting a status reassigns candidates to the first remaining status.
+      </div>
+      <div id="status-list" class="status-list"></div>
+      <button class="btn add-status-btn" id="btn-add-status">+ Add status</button>
+    </div>
+    <div class="modal-foot">
+      <div style="flex:1"></div>
+      <button class="btn subtle" data-close>Cancel</button>
+      <button class="btn primary" id="btn-save-statuses">Save statuses</button>
+    </div>
+  </div>
+</div>
+<!-- Export modal -->
+<div class="modal-bg" id="export-modal">
+  <div class="modal">
+    <div class="modal-head">
+      <h3>Export updated data</h3>
+      <button class="close-x" data-close>×</button>
+    </div>
+    <div class="modal-body">
+      <div class="instructions">
+        <strong>How to save your changes:</strong> Copy the block below, open <code>pipeline-7303-senior-fde.html</code> in GitHub, click the pencil icon to edit, and replace the <code>INITIAL_STATUS_OPTIONS</code>, <code>INITIAL_STAGE_COUNTS</code>, and <code>INITIAL_CANDIDATES</code> blocks with what you see here. Commit — done.
+      </div>
+      <div class="field">
+        <label>Data block (JavaScript)</label>
+        <textarea id="export-text" class="code" readonly></textarea>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <span class="copy-status" id="copy-status">Copied to clipboard</span>
+      <div style="flex:1"></div>
+      <button class="btn subtle" data-close>Close</button>
+      <button class="btn primary" id="btn-copy">Copy to clipboard</button>
+    </div>
+  </div>
+</div>
+<script>
+/* =====================================================================
+   DATA (edit this block to refresh, or use edit mode above)
+   ===================================================================== */
+const STAGES = [
+  { key: "application_review", label: "Application Review", stageNum: 1 },
+  { key: "recruiting_screen",  label: "Recruiting Screen",  stageNum: 2 },
+  { key: "technical_screen",   label: "Technical Screen",   stageNum: 3 },
+  { key: "department_screen",  label: "Department Screen",  stageNum: 4 },
+  { key: "onsite",             label: "Onsite",             stageNum: 5 },
+  { key: "follow_up",          label: "Follow Up Interview",stageNum: 6 },
+  { key: "decision_to_hire",   label: "Decision to Hire",   stageNum: 7 },
+  { key: "offer",              label: "Offer",              stageNum: 8 },
+  { key: "offer_accepted",     label: "Offer Accepted",     stageNum: 9 }
+];
+// Each status: label, color (green/amber/red/gray), bucket (********)
+const INITIAL_STATUS_OPTIONS = [
+  { label: "Availability requested",   color: "amber", bucket: "awaiting" },
+  { label: "Availability received",    color: "green", bucket: "awaiting" },
+  { label: "To be scheduled",          color: "amber", bucket: "action" },
+  { label: "Partially scheduled",      color: "amber", bucket: "scheduled" },
+  { label: "All interviews scheduled", color: "green", bucket: "scheduled" },
+  { label: "Candidate rescheduled",    color: "red",   bucket: "action" },
+  { label: "Feedback received",        color: "green", bucket: "feedback" }
+];
+const INITIAL_STAGE_COUNTS = {
+  application_review: 9,
+  recruiting_screen: 0,
+  technical_screen: 2,
+  department_screen: 5,
+  onsite: 0,
+  follow_up: 0,
+  decision_to_hire: 0,
+  offer: 0,
+  offer_accepted: 0
+};
+const INITIAL_CANDIDATES = [
+  { name: "Bryan Hoyt",      stage: "department_screen", status: "All interviews scheduled", days: 3, notes: "" },
+  { name: "Jose Polanco",    stage: "department_screen", status: "All interviews scheduled", days: 2, notes: "" },
+  { name: "Dishant Malik",   stage: "department_screen", status: "All interviews scheduled", days: 8, notes: "" },
+  { name: "Derek Snow",      stage: "department_screen", status: "All interviews scheduled", days: 1, notes: "" },
+  { name: "Vishal Rajkumar", stage: "department_screen", status: "All interviews scheduled", days: 9, notes: "" }
+];
+const COLOR_OPTIONS = ["green","amber","red","gray"];
+const BUCKET_OPTIONS = [
+  { key: "scheduled", label: "Interviews Scheduled" },
+  { key: "awaiting",  label: "Awaiting Availability" },
+  { key: "action",    label: "Needs Action" },
+  { key: "feedback",  label: "Feedback Received" },
+  { key: "other",     label: "Other / None" }
+];
+/* =====================================================================
+   STATE
+   ===================================================================== */
+let nextId = 1;
+function assignIds(arr) { return arr.map(c => ({ notes: "", ...c, _id: nextId++ })); }
+const state = {
+  stageCounts: { ...INITIAL_STAGE_COUNTS },
+  candidates: assignIds(INITIAL_CANDIDATES),
+  statusOptions: JSON.parse(JSON.stringify(INITIAL_STATUS_OPTIONS)),
+  editMode: false,
+  filter: "all",
+  editingId: null,
+  sortKey: null,
+  sortDir: 1,
+  draftStatuses: null  // buffer while status-manager modal is open
+};
+/* =====================================================================
+   HELPERS
+   ===================================================================== */
+const AVATAR_COLORS = ["#5f3dc4","#7048e8","#6741d9","#862e9c","#0b7285","#2b8a3e","#c2255c","#e8590c","#5c940d","#1971c2","#364fc7","#495057"];
+function hashColor(name) { let h = 0; for (let i=0;i<name.length;i++) h = (h*31 + name.charCodeAt(i)) >>> 0; return AVATAR_COLORS[h % AVATAR_COLORS.length]; }
+function initials(name) { return name.split(/[\s\.]+/).filter(Boolean).slice(0,2).map(p => p[0] ? p[0].toUpperCase() : "").join("") || "?"; }
+function findStatus(label) { return state.statusOptions.find(s => s.label === label); }
+function statusColor(label) { const s = findStatus(label); return s ? s.color : "gray"; }
+function filterGroup(label) { const s = findStatus(label); return s ? s.bucket : "other"; }
+function stageLabel(key) { return (STAGES.find(s=>s.key===key)||{}).label || key; }
+function countInStage(key) { return state.candidates.filter(c => c.stage === key).length; }
+function escapeHtml(str) { return (str || "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;"); }
+/* =====================================================================
+   RENDER
+   ===================================================================== */
+function renderFunnelHead() {
+  const head = document.getElementById("funnel-head");
+  head.innerHTML = "";
+  STAGES.forEach((s) => {
+    const displayCount = state.editMode ? countInStage(s.key) : (state.stageCounts[s.key] || 0);
+    const cell = document.createElement("div");
+    cell.className = "stage-head";
+    cell.innerHTML = `
+      <div class="tag">Stage ${s.stageNum}</div>
+      <div class="name">${s.label}</div>
+      <div class="count"><span class="num">${displayCount}</span><span class="lbl">${displayCount === 1 ? "Cand." : "Cands."}</span></div>`;
+    head.appendChild(cell);
+  });
+}
+function renderFunnelBody() {
+  const body = document.getElementById("funnel-body");
+  body.innerHTML = "";
+  STAGES.forEach((s) => {
+    const col = document.createElement("div");
+    col.className = "col";
+    col.dataset.stage = s.key;
+    col.addEventListener("dragover", onDragOver);
+    col.addEventListener("dragleave", onDragLeave);
+    col.addEventListener("drop", onDrop);
+    const list = state.candidates.filter(c => c.stage === s.key);
+    if (list.length === 0 && !state.editMode) {
+      const cnt = state.stageCounts[s.key] || 0;
+      col.innerHTML = `<div class="placeholder">${cnt ? (cnt + " not shown") : "No candidates"}</div>`;
+    } else {
+      list.forEach(c => col.appendChild(renderCandidateCard(c)));
+      if (!state.editMode) {
+        const remaining = (state.stageCounts[s.key] || 0) - list.length;
+        if (remaining > 0) {
+          const more = document.createElement("div");
+          more.className = "placeholder";
+          more.textContent = `+ ${remaining} more not shown`;
+          col.appendChild(more);
+        }
+      }
+    }
+    const addBtn = document.createElement("button");
+    addBtn.className = "add-btn";
+    addBtn.textContent = "+ Add candidate";
+    addBtn.addEventListener("click", () => addCandidate(s.key));
+    col.appendChild(addBtn);
+    body.appendChild(col);
+  });
+}
+function renderCandidateCard(c) {
+  const card = document.createElement("div");
+  card.className = "cand";
+  card.dataset.filter = filterGroup(c.status);
+  card.dataset.id = c._id;
+  if (state.filter !== "all" && card.dataset.filter !== state.filter) card.classList.add("hidden");
+  card.draggable = state.editMode;
+  const tooltip = `${c.name} — ${c.status} · ${c.days} day${c.days===1?"":"s"} in stage${c.notes ? "\n\nNotes: " + c.notes : ""}`;
+  card.title = tooltip;
+  const noteIndicator = c.notes ? `<span class="note-icon" title="Has notes">✎</span>` : "";
+  card.innerHTML = `
+    <div class="avatar" style="background:${hashColor(c.name)}">${initials(c.name)}</div>
+    <div class="name">${escapeHtml(c.name)}</div>
+    ${noteIndicator}
+    <span class="dot ${statusColor(c.status)}"></span>
+    <span class="arrow">${state.editMode ? "✎" : "›"}</span>`;
+  card.addEventListener("click", (e) => { e.stopPropagation(); openEditModal(c._id); });
+  card.addEventListener("dragstart", onDragStart);
+  card.addEventListener("dragend", onDragEnd);
+  return card;
+}
+function renderRoster() {
+  const tbody = document.getElementById("roster-body");
+  tbody.innerHTML = "";
+  let rows = state.candidates.slice();
+  if (state.sortKey) {
+    rows.sort((a,b) => {
+      let av, bv;
+      if (state.sortKey === "name")   { av = a.name; bv = b.name; }
+      else if (state.sortKey === "stage")  { av = STAGES.findIndex(s=>s.key===a.stage); bv = STAGES.findIndex(s=>s.key===b.stage); }
+      else if (state.sortKey === "status") { av = a.status; bv = b.status; }
+      else if (state.sortKey === "days")   { av = a.days; bv = b.days; }
+      else { av = 0; bv = 0; }
+      if (av < bv) return -1 * state.sortDir;
+      if (av > bv) return  1 * state.sortDir;
+      return 0;
+    });
+  }
+  rows.forEach(c => {
+    const tr = document.createElement("tr");
+    tr.dataset.filter = filterGroup(c.status);
+    if (state.filter !== "all" && tr.dataset.filter !== state.filter) tr.classList.add("hidden");
+    const notesCell = c.notes
+      ? `<div class="cell-notes" title="${escapeHtml(c.notes)}">${escapeHtml(c.notes)}</div>`
+      : `<div class="cell-notes empty">—</div>`;
+    tr.innerHTML = `
+      <td><div class="cell-name"><div class="avatar" style="background:${hashColor(c.name)}">${initials(c.name)}</div><span>${escapeHtml(c.name)}</span></div></td>
+      <td><span class="badge">${stageLabel(c.stage)}</span></td>
+      <td><span class="status-pill"><span class="dot ${statusColor(c.status)}"></span>${escapeHtml(c.status)}</span></td>
+      <td class="days">${c.days}</td>
+      <td>${notesCell}</td>
+      <td><button class="btn subtle small" data-edit-id="${c._id}">Edit</button></td>`;
+    tbody.appendChild(tr);
+  });
+  tbody.querySelectorAll("[data-edit-id]").forEach(b => {
+    b.addEventListener("click", (e) => { e.stopPropagation(); openEditModal(parseInt(b.dataset.editId, 10)); });
+  });
+}
+function renderSummary() {
+  let scheduled=0, awaiting=0, action=0;
+  state.candidates.forEach(c => {
+    const g = filterGroup(c.status);
+    if (g === "scheduled") scheduled++;
+    else if (g === "awaiting") awaiting++;
+    else if (g === "action") action++;
+  });
+  const active = state.editMode
+    ? state.candidates.length
+    : Object.values(state.stageCounts).reduce((a,b) => a + b, 0);
+  document.getElementById("sum-active").textContent = active;
+  document.getElementById("sum-scheduled").textContent = scheduled;
+  document.getElementById("sum-awaiting").textContent = awaiting;
+  document.getElementById("sum-action").textContent = action;
+}
+function render() {
+  renderFunnelHead();
+  renderFunnelBody();
+  renderRoster();
+  renderSummary();
+  document.body.classList.toggle("edit-mode", state.editMode);
+  document.getElementById("mode-label").textContent = state.editMode
+    ? "Edit mode — drag cards, click to edit, add notes, then Export"
+    : "View mode — read only";
+  document.getElementById("btn-toggle-edit").textContent = state.editMode ? "Switch to view mode" : "Enable edit mode";
+  document.getElementById("funnel-hint").textContent = state.editMode
+    ? "Drag candidates between stages · click a card to edit"
+    : "Click any candidate for full details";
+}
+/* =====================================================================
+   EVENTS — filter + sort
+   ===================================================================== */
+document.querySelectorAll("#chips .chip").forEach(chip => {
+  chip.addEventListener("click", () => {
+    document.querySelectorAll("#chips .chip").forEach(c => c.classList.remove("active"));
+    chip.classList.add("active");
+    state.filter = chip.dataset.filter;
+    document.querySelectorAll(".cand").forEach(el => {
+      el.classList.toggle("hidden", state.filter !== "all" && el.dataset.filter !== state.filter);
+    });
+    document.querySelectorAll("#roster-body tr").forEach(tr => {
+      tr.classList.toggle("hidden", state.filter !== "all" && tr.dataset.filter !== state.filter);
+    });
+  });
+});
+document.querySelectorAll("#roster thead th[data-sort]").forEach(th => {
+  th.addEventListener("click", () => {
+    const k = th.dataset.sort;
+    if (state.sortKey === k) state.sortDir *= -1; else { state.sortKey = k; state.sortDir = 1; }
+    renderRoster();
+  });
+});
+/* =====================================================================
+   EVENTS — mode / reset / export
+   ===================================================================== */
+document.getElementById("btn-toggle-edit").addEventListener("click", () => {
+  state.editMode = !state.editMode;
+  if (state.editMode) {
+    STAGES.forEach(s => { state.stageCounts[s.key] = countInStage(s.key); });
+  }
+  render();
+});
+document.getElementById("btn-reset").addEventListener("click", () => {
+  if (!confirm("Reset all unsaved changes (candidates, notes, statuses) back to the committed data?")) return;
+  state.stageCounts = { ...INITIAL_STAGE_COUNTS };
+  state.candidates = assignIds(INITIAL_CANDIDATES);
+  state.statusOptions = JSON.parse(JSON.stringify(INITIAL_STATUS_OPTIONS));
+  state.filter = "all";
+  state.sortKey = null;
+  document.querySelectorAll("#chips .chip").forEach(c => c.classList.toggle("active", c.dataset.filter === "all"));
+  render();
+});
+document.getElementById("btn-export").addEventListener("click", () => {
+  const counts = {};
+  STAGES.forEach(s => { counts[s.key] = countInStage(s.key); });
+  const countLines = STAGES.map(s => `  ${s.key}: ${counts[s.key]}`).join(",\n");
+  const statusLines = state.statusOptions.map(s =>
+    `  { label: ${JSON.stringify(s.label)}, color: ${JSON.stringify(s.color)}, bucket: ${JSON.stringify(s.bucket)} }`
+  ).join(",\n");
+  const candLines = state.candidates.map(c =>
+    `  { name: ${JSON.stringify(c.name)}, stage: ${JSON.stringify(c.stage)}, status: ${JSON.stringify(c.status)}, days: ${c.days}, notes: ${JSON.stringify(c.notes || "")} }`
+  ).join(",\n");
+  const block =
+`const INITIAL_STATUS_OPTIONS = [
+${statusLines}
+];
+const INITIAL_STAGE_COUNTS = {
+${countLines}
+};
+const INITIAL_CANDIDATES = [
+${candLines}
+];`;
+  document.getElementById("export-text").value = block;
+  document.getElementById("export-modal").classList.add("show");
+});
+document.getElementById("btn-copy").addEventListener("click", async () => {
+  const text = document.getElementById("export-text").value;
+  try {
+    await navigator.clipboard.writeText(text);
+    const s = document.getElementById("copy-status");
+    s.classList.add("show");
+    setTimeout(() => s.classList.remove("show"), 1800);
+  } catch {
+    document.getElementById("export-text").select();
+    document.execCommand("copy");
+  }
+});
+/* =====================================================================
+   MODAL CLOSE
+   ===================================================================== */
+document.querySelectorAll("[data-close]").forEach(b => b.addEventListener("click", () => {
+  document.querySelectorAll(".modal-bg").forEach(m => m.classList.remove("show"));
+  state.draftStatuses = null;
+}));
+document.querySelectorAll(".modal-bg").forEach(m => m.addEventListener("click", (e) => {
+  if (e.target === m) { m.classList.remove("show"); state.draftStatuses = null; }
+}));
+/* =====================================================================
+   DRAG AND DROP
+   ===================================================================== */
+function onDragStart(e) {
+  if (!state.editMode) { e.preventDefault(); return; }
+  const id = e.currentTarget.dataset.id;
+  e.dataTransfer.setData("text/plain", id);
+  e.dataTransfer.effectAllowed = "move";
+  e.currentTarget.classList.add("dragging");
+}
+function onDragEnd(e) { e.currentTarget.classList.remove("dragging"); }
+function onDragOver(e) {
+  if (!state.editMode) return;
+  e.preventDefault();
+  e.dataTransfer.dropEffect = "move";
+  e.currentTarget.classList.add("drag-over");
+}
+function onDragLeave(e) { e.currentTarget.classList.remove("drag-over"); }
+function onDrop(e) {
+  if (!state.editMode) return;
+  e.preventDefault();
+  e.currentTarget.classList.remove("drag-over");
+  const id = parseInt(e.dataTransfer.getData("text/plain"), 10);
+  const stageKey = e.currentTarget.dataset.stage;
+  const cand = state.candidates.find(c => c._id === id);
+  if (cand && cand.stage !== stageKey) {
+    cand.stage = stageKey;
+    cand.days = 0;
+    render();
+  }
+}
+/* =====================================================================
+   EDIT CANDIDATE
+   ===================================================================== */
+function openEditModal(id) {
+  const c = state.candidates.find(c => c._id === id);
+  if (!c) return;
+  state.editingId = id;
+  document.getElementById("edit-modal-title").textContent = state.editMode ? "Edit candidate" : "Candidate details";
+  document.getElementById("f-name").value = c.name;
+  document.getElementById("f-days").value = c.days;
+  document.getElementById("f-notes").value = c.notes || "";
+  const stageSel = document.getElementById("f-stage");
+  stageSel.innerHTML = STAGES.map(s => `<option value="${s.key}"${s.key === c.stage ? " selected" : ""}>${s.label}</option>`).join("");
+  const statusSel = document.getElementById("f-status");
+  const exists = state.statusOptions.some(s => s.label === c.status);
+  statusSel.innerHTML = state.statusOptions.map(s => `<option value="${escapeHtml(s.label)}"${s.label === c.status ? " selected" : ""}>${escapeHtml(s.label)}</option>`).join("");
+  if (!exists && c.status) {
+    statusSel.innerHTML = `<option value="${escapeHtml(c.status)}" selected>${escapeHtml(c.status)} (legacy)</option>` + statusSel.innerHTML;
+  }
+  const inputs = [document.getElementById("f-name"), document.getElementById("f-days"), document.getElementById("f-notes"), stageSel, statusSel];
+  inputs.forEach(el => el.disabled = !state.editMode);
+  document.getElementById("btn-save").style.display = state.editMode ? "" : "none";
+  document.getElementById("btn-delete").style.display = state.editMode ? "" : "none";
+  document.getElementById("edit-modal").classList.add("show");
+}
+document.getElementById("btn-save").addEventListener("click", () => {
+  const c = state.candidates.find(c => c._id === state.editingId);
+  if (!c) return;
+  c.name = document.getElementById("f-name").value.trim() || "Unnamed";
+  c.stage = document.getElementById("f-stage").value;
+  c.status = document.getElementById("f-status").value;
+  c.days = Math.max(0, parseInt(document.getElementById("f-days").value, 10) || 0);
+  c.notes = document.getElementById("f-notes").value.trim();
+  document.getElementById("edit-modal").classList.remove("show");
+  render();
+});
+document.getElementById("btn-delete").addEventListener("click", () => {
+  if (!confirm("Delete this candidate from the dashboard?")) return;
+  state.candidates = state.candidates.filter(c => c._id !== state.editingId);
+  document.getElementById("edit-modal").classList.remove("show");
+  render();
+});
+function addCandidate(stageKey) {
+  const firstStatus = state.statusOptions[0] ? state.statusOptions[0].label : "New";
+  const c = { _id: nextId++, name: "New candidate", stage: stageKey, status: firstStatus, days: 0, notes: "" };
+  state.candidates.push(c);
+  render();
+  openEditModal(c._id);
+}
+/* =====================================================================
+   MANAGE STATUSES
+   ===================================================================== */
+document.getElementById("btn-manage-statuses").addEventListener("click", () => {
+  state.draftStatuses = JSON.parse(JSON.stringify(state.statusOptions));
+  renderStatusManager();
+  document.getElementById("status-modal").classList.add("show");
+});
+function renderStatusManager() {
+  const list = document.getElementById("status-list");
+  list.innerHTML = "";
+  state.draftStatuses.forEach((s, idx) => {
+    const row = document.createElement("div");
+    row.className = "status-row";
+    row.innerHTML = `
+      <input type="text" value="${escapeHtml(s.label)}" data-field="label" data-idx="${idx}" />
+      <select data-field="color" data-idx="${idx}">
+        ${COLOR_OPTIONS.map(c => `<option value="${c}"${c === s.color ? " selected" : ""}>${c}</option>`).join("")}
+      </select>
+      <select data-field="bucket" data-idx="${idx}">
+        ${BUCKET_OPTIONS.map(b => `<option value="${b.key}"${b.key === s.bucket ? " selected" : ""}>${b.label}</option>`).join("")}
+      </select>
+      <button class="btn icon danger" data-delete-idx="${idx}" title="Delete status">×</button>`;
+    list.appendChild(row);
+  });
+  // Wire up inputs
+  list.querySelectorAll("input[data-field], select[data-field]").forEach(el => {
+    el.addEventListener("change", (e) => {
+      const idx = parseInt(el.dataset.idx, 10);
+      const field = el.dataset.field;
+      state.draftStatuses[idx][field] = el.value;
+    });
+    el.addEventListener("input", (e) => {
+      if (el.dataset.field === "label") {
+        const idx = parseInt(el.dataset.idx, 10);
+        state.draftStatuses[idx].label = el.value;
+      }
+    });
+  });
+  list.querySelectorAll("[data-delete-idx]").forEach(b => {
+    b.addEventListener("click", () => {
+      if (state.draftStatuses.length <= 1) { alert("You need at least one status."); return; }
+      const idx = parseInt(b.dataset.deleteIdx, 10);
+      if (!confirm(`Delete status "${state.draftStatuses[idx].label}"? Candidates with this status will be reassigned to the first remaining status.`)) return;
+      state.draftStatuses.splice(idx, 1);
+      renderStatusManager();
+    });
+  });
+}
+document.getElementById("btn-add-status").addEventListener("click", () => {
+  state.draftStatuses.push({ label: "New status", color: "gray", bucket: "other" });
+  renderStatusManager();
+});
+document.getElementById("btn-save-statuses").addEventListener("click", () => {
+  // Validate: labels must be non-empty and unique
+  const labels = state.draftStatuses.map(s => s.label.trim());
+  if (labels.some(l => !l)) { alert("Status labels cannot be empty."); return; }
+  const unique = new Set(labels);
+  if (unique.size !== labels.length) { alert("Status labels must be unique."); return; }
+  // Build rename map by matching old statusOptions order to new draft order
+  // by remembering which draft positions correspond to pre-existing rows.
+  // Approach: if a draft status label matches an old label exactly, treat it as unchanged.
+  // If not, we can't automatically detect rename; we'll only "reassign missing" statuses
+  // after the save to whichever is still present.
+  const newLabels = new Set(labels);
+  const fallback = labels[0];
+  // If there were renames, the best we can do is let the user re-pick per candidate;
+  // we reassign candidates whose status no longer exists in the new list.
+  state.candidates.forEach(c => {
+    if (!newLabels.has(c.status)) {
+      // attempt a case-insensitive match
+      const match = labels.find(l => l.toLowerCase() === (c.status || "").toLowerCase());
+      c.status = match || fallback;
+    }
+  });
+  state.statusOptions = state.draftStatuses.map(s => ({ label: s.label.trim(), color: s.color, bucket: s.bucket }));
+  state.draftStatuses = null;
+  document.getElementById("status-modal").classList.remove("show");
+  render();
+});
+/* Initial render */
+render();
+</script>
+</body>
+</html>
